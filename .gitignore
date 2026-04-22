@@ -1,0 +1,12 @@
+# Secrets and API Keys
+.env
+
+# Python compilation files
+__pycache__/
+*.pyc
+.pytest_cache
+
+# Downloaded Data
+output/
+run*/
+seen_repo_ids.json
