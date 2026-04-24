@@ -1,3 +1,10 @@
+"""
+Phase 2: Commit Ingestion Service.
+
+This service reads a list of repositories (usually from Phase 1), and for each one,
+fetches its commit history from the GitHub API and saves it in JSONL format.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -12,6 +19,7 @@ from github_datapipe.core.runtime import require_github_token, utc_now
 
 @dataclass(frozen=True)
 class FetchCommitsOptions:
+    """Options for the commit ingestion phase."""
     output_root: Path = Path(GithubConfig.default_output_root)
     run_id: str | None = None
     repos_file: Path | None = None
@@ -22,6 +30,18 @@ class FetchCommitsOptions:
 
 
 def fetch_commits(options: FetchCommitsOptions) -> dict[str, Any]:
+    """
+    Execute Phase 2: Fetch commit history for multiple repositories.
+
+    Iterates through repositories, downloads commits, handles errors and retries,
+    and updates the run manifest and status records.
+
+    Args:
+        options: Configuration options for ingestion.
+
+    Returns:
+        A dictionary containing processing statistics and file paths.
+    """
     token = require_github_token()
     if options.max_pages_per_repo <= 0:
         raise ValueError("`max_pages_per_repo` must be greater than 0.")
@@ -123,6 +143,7 @@ def fetch_commits(options: FetchCommitsOptions) -> dict[str, Any]:
 
 
 def resolve_repo_input(options: FetchCommitsOptions, output_root: Path) -> tuple[Path, str]:
+    """Resolve the input repository list from either a run ID or a specific file path."""
     if options.run_id is not None:
         return (
             output_root / options.run_id / "phase1_repository_sampling" / "repos.jsonl",
@@ -145,6 +166,7 @@ def process_repository(
     max_pages_per_repo: int,
     retry_count: int,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Fetch all commits for a single repository, handling pagination and errors."""
     full_name = repo["full_name"]
     fetched_at = utc_now()
 
@@ -230,6 +252,7 @@ def normalize_commit_record(
     page_number: int,
     fetched_at: str,
 ) -> dict[str, Any]:
+    """Normalize a raw GitHub commit payload into our internal schema."""
     commit = commit_payload["commit"]
     author = commit.get("author") or {}
     committer = commit.get("committer") or {}
@@ -258,6 +281,7 @@ def normalize_commit_record(
 
 
 def with_retries(operation: Any, retry_count: int) -> Any:
+    """Execute a function with a specified number of retries on GitHubApiError."""
     last_error: Exception | None = None
     for _ in range(retry_count + 1):
         try:
@@ -269,6 +293,7 @@ def with_retries(operation: Any, retry_count: int) -> Any:
 
 
 def load_status_index(path: Path) -> dict[int, str]:
+    """Load an index of repository processing statuses to support resumption."""
     rows = read_jsonl(path)
     latest_by_repo: dict[int, str] = {}
     for row in rows:
@@ -277,6 +302,7 @@ def load_status_index(path: Path) -> dict[int, str]:
 
 
 def dedupe_status_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deduplicate status records, keeping only the latest record for each repository."""
     latest_by_repo: dict[int, dict[str, Any]] = {}
     order: list[int] = []
     for row in rows:
@@ -288,6 +314,7 @@ def dedupe_status_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def count_jsonl_rows(path: Path) -> int:
+    """Return the number of lines in a JSONL file."""
     if not path.exists():
         return 0
     return len(path.read_text(encoding="utf-8").splitlines())
