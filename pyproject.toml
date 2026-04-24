@@ -16,8 +16,12 @@ dependencies = [
 ]
 
 [project.scripts]
-github-datapipe = "github_datapipe.extract_repos:main"
+github-datapipe = "github_datapipe.cli:main"
 
+[tool.poetry]
+packages = [
+    { include = "github_datapipe", from = "src" }
+]
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
